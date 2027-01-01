@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import type { FormEvent } from "react";
-import { Download, Link2, Pencil, Pin, Plus, RotateCcw, Search, Trash2, Upload } from "lucide-react";
+import { Download, Eye, Link2, Pencil, Pin, Plus, RotateCcw, Search, Trash2, Upload } from "lucide-react";
 import { MarkdownContent } from "../components/MarkdownContent";
+import { ResourceViewerModal } from "../components/ResourceViewerModal";
 import {
   Badge,
   ConfirmModal,
@@ -37,6 +38,7 @@ export function KnowledgePage() {
   const [notice, setNotice] = useState<string | null>(null);
   const [pendingDelete, setPendingDelete] = useState<PendingDelete | null>(null);
   const [viewingNote, setViewingNote] = useState<Note | null>(null);
+  const [viewingResource, setViewingResource] = useState<Resource | null>(null);
 
   // Filters
   const [filterSubject, setFilterSubject] = useState("");
@@ -226,6 +228,17 @@ export function KnowledgePage() {
     }
   };
 
+  const handleDownloadResource = async (r: Resource) => {
+    try {
+      await apiDownload(
+        `/api/v1/knowledge/resources/${r.id}/download`,
+        r.original_filename || r.title
+      );
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Download failed.");
+    }
+  };
+
   const openExternalLink = (rawUrl: string | null) => {
     setError(null);
     const safeUrl = validateExternalUrl(rawUrl);
@@ -249,6 +262,7 @@ export function KnowledgePage() {
       setNotice(pendingDelete.successMsg);
       setPendingDelete(null);
       setViewingNote(null);
+      setViewingResource(null);
       await loadData();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Delete failed.");
@@ -625,24 +639,24 @@ export function KnowledgePage() {
                         <td>
                           <div className="row">
                             {r.resource_type === "file" ? (
-                              <button
-                                type="button"
-                                className="btn btn-secondary btn-sm"
-                                onClick={async () => {
-                                  try {
-                                    await apiDownload(
-                                      `/api/v1/knowledge/resources/${r.id}/download`,
-                                      r.original_filename || r.title
-                                    );
-                                  } catch (err) {
-                                    setError(
-                                      err instanceof ApiError ? err.message : "Download failed."
-                                    );
-                                  }
-                                }}
-                              >
-                                <Download size={13} /> Download
-                              </button>
+                              <>
+                                <button
+                                  type="button"
+                                  className="btn btn-primary btn-sm"
+                                  onClick={() => setViewingResource(r)}
+                                  aria-label={`Open document ${r.title}`}
+                                >
+                                  <Eye size={13} /> Open
+                                </button>
+                                <button
+                                  type="button"
+                                  className="btn btn-secondary btn-sm"
+                                  onClick={() => void handleDownloadResource(r)}
+                                  aria-label={`Download ${r.title}`}
+                                >
+                                  <Download size={13} /> Download
+                                </button>
+                              </>
                             ) : (
                               <button
                                 type="button"
@@ -733,6 +747,14 @@ export function KnowledgePage() {
             </div>
           </div>
         </Modal>
+      )}
+
+      {viewingResource && (
+        <ResourceViewerModal
+          resource={viewingResource}
+          onClose={() => setViewingResource(null)}
+          onDownload={handleDownloadResource}
+        />
       )}
 
       {pendingDelete && (

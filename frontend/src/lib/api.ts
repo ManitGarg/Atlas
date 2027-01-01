@@ -122,7 +122,7 @@ export async function apiFetch<T>(path: string, options: RequestOptions = {}): P
   return (await res.json()) as T;
 }
 
-export async function apiDownload(path: string, fallbackName: string): Promise<void> {
+export async function apiFetchBlob(path: string): Promise<Blob> {
   const headers = new Headers();
   const token = getAccessToken();
   if (token) headers.set("Authorization", `Bearer ${token}`);
@@ -140,7 +140,11 @@ export async function apiDownload(path: string, fallbackName: string): Promise<v
   if (!res.ok) {
     throw await parseError(res);
   }
-  const blob = await res.blob();
+  return res.blob();
+}
+
+export async function apiDownload(path: string, fallbackName: string): Promise<void> {
+  const blob = await apiFetchBlob(path);
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;

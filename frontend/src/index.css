@@ -887,6 +887,77 @@ tr:last-child td {
   margin: 14px 0;
 }
 
+/* In-app Document Viewer */
+.viewer-pdf-frame {
+  width: 100%;
+  height: 65vh;
+  min-height: 420px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-muted);
+}
+
+.viewer-image-wrap {
+  display: flex;
+  justify-content: center;
+  padding: 12px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  max-height: 65vh;
+  overflow: auto;
+}
+
+.viewer-image {
+  max-width: 100%;
+  height: auto;
+  border-radius: 6px;
+}
+
+.viewer-text-box {
+  padding: 16px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  max-height: 60vh;
+  overflow-y: auto;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.viewer-pre {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 13px;
+}
+
+.viewer-note {
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--info-soft);
+  color: var(--info);
+  font-size: 12.5px;
+}
+
+.viewer-docx-body {
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.viewer-fallback {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 36px 20px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
 /* Responsive */
 @media (max-width: 1024px) {
   .grid-4 {
