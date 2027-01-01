@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useState } from "react";
 import type { FormEvent } from "react";
-import { Download, Link2, Pin, Plus, RotateCcw, Search, Trash2, Upload } from "lucide-react";
+import { Download, Link2, Pencil, Pin, Plus, RotateCcw, Search, Trash2, Upload } from "lucide-react";
+import { MarkdownContent } from "../components/MarkdownContent";
 import {
   Badge,
   ConfirmModal,
   EmptyState,
   ErrorBanner,
   LoadingState,
+  Modal,
   PageHeader,
   SuccessBanner,
   formatDate,
@@ -33,6 +35,7 @@ export function KnowledgePage() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [pendingDelete, setPendingDelete] = useState<PendingDelete | null>(null);
+  const [viewingNote, setViewingNote] = useState<Note | null>(null);
 
   // Filters
   const [filterSubject, setFilterSubject] = useState("");
@@ -125,6 +128,7 @@ export function KnowledgePage() {
         setNotice("Note created.");
       }
       resetNoteForm();
+      setViewingNote(null);
       await loadData();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Could not save note.");
@@ -134,6 +138,7 @@ export function KnowledgePage() {
   };
 
   const startEditNote = (n: Note) => {
+    setViewingNote(null);
     setEditingNoteId(n.id);
     setNoteTitle(n.title);
     setNoteContent(n.content);
@@ -229,6 +234,7 @@ export function KnowledgePage() {
       await apiFetch(pendingDelete.url, { method: "DELETE" });
       setNotice(pendingDelete.successMsg);
       setPendingDelete(null);
+      setViewingNote(null);
       await loadData();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Delete failed.");
@@ -396,13 +402,30 @@ export function KnowledgePage() {
               </div>
             ) : (
               notes.map((n) => (
-                <div className="card" key={n.id}>
+                <div
+                  className="card note-card-clickable"
+                  key={n.id}
+                  role="button"
+                  tabIndex={0}
+                  aria-label={`Open note ${n.title}`}
+                  onClick={() => setViewingNote(n)}
+                  onKeyDown={(e) => {
+                    if (e.target !== e.currentTarget) return;
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      setViewingNote(n);
+                    }
+                  }}
+                >
                   <div className="row-between" style={{ marginBottom: 8 }}>
                     <div className="row">
                       <button
                         type="button"
                         className="btn btn-ghost btn-sm"
-                        onClick={() => togglePin(n)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void togglePin(n);
+                        }}
                         title={n.is_pinned ? "Unpin note" : "Pin note"}
                         aria-label={n.is_pinned ? "Unpin note" : "Pin note"}
                       >
@@ -412,18 +435,7 @@ export function KnowledgePage() {
                     </div>
                     <Badge tone="primary">{subjectName(n.subject_id)}</Badge>
                   </div>
-                  <pre
-                    style={{
-                      margin: "0 0 10px",
-                      fontFamily: "inherit",
-                      whiteSpace: "pre-wrap",
-                      overflowWrap: "anywhere",
-                      fontSize: 13.5,
-                      color: "var(--text-muted)",
-                    }}
-                  >
-                    {n.content || "Empty note"}
-                  </pre>
+                  <p className="note-preview">{n.content || "Empty note"}</p>
                   <div className="row-between">
                     <div className="row">
                       {(n.tags || "")
@@ -443,20 +455,26 @@ export function KnowledgePage() {
                       <button
                         type="button"
                         className="btn btn-secondary btn-sm"
-                        onClick={() => startEditNote(n)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          startEditNote(n);
+                        }}
+                        aria-label={`Edit note ${n.title}`}
                       >
                         Edit
                       </button>
                       <button
                         type="button"
                         className="btn btn-danger btn-sm"
-                        onClick={() =>
+                        onClick={(e) => {
+                          e.stopPropagation();
                           setPendingDelete({
                             url: `/api/v1/knowledge/notes/${n.id}`,
                             label: `Delete note "${n.title}"?`,
                             successMsg: "Note deleted.",
-                          })
-                        }
+                          });
+                        }}
+                        aria-label={`Delete note ${n.title}`}
                       >
                         <Trash2 size={13} />
                       </button>
@@ -644,6 +662,63 @@ export function KnowledgePage() {
             )}
           </div>
         </div>
+      )}
+
+      {viewingNote && (
+        <Modal title={viewingNote.title} onClose={() => setViewingNote(null)} wide>
+          <div className="stack" style={{ gap: 14 }}>
+            <div className="row" style={{ gap: 8 }}>
+              <Badge tone="primary">{subjectName(viewingNote.subject_id)}</Badge>
+              {viewingNote.is_pinned && <Badge tone="info">Pinned</Badge>}
+              {(viewingNote.tags || "")
+                .split(",")
+                .map((t) => t.trim())
+                .filter(Boolean)
+                .map((t) => (
+                  <Badge key={t} tone="neutral">
+                    #{t}
+                  </Badge>
+                ))}
+            </div>
+            <div style={{ fontSize: 12, color: "var(--text-muted)" }}>
+              Created {formatDate(viewingNote.created_at)} · Updated {formatDate(viewingNote.updated_at)}
+            </div>
+            <div className="note-detail-body">
+              <MarkdownContent content={viewingNote.content} />
+            </div>
+            <div className="row" style={{ justifyContent: "space-between", paddingTop: 10, borderTop: "1px solid var(--border)" }}>
+              <div className="row">
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  onClick={() => startEditNote(viewingNote)}
+                >
+                  <Pencil size={13} /> Edit Note
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-danger btn-sm"
+                  onClick={() =>
+                    setPendingDelete({
+                      url: `/api/v1/knowledge/notes/${viewingNote.id}`,
+                      label: `Delete note "${viewingNote.title}"?`,
+                      successMsg: "Note deleted.",
+                    })
+                  }
+                >
+                  <Trash2 size={13} /> Delete
+                </button>
+              </div>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => setViewingNote(null)}
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </Modal>
       )}
 
       {pendingDelete && (

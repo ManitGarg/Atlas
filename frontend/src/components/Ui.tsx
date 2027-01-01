@@ -113,10 +113,12 @@ export function Modal({
   title,
   onClose,
   children,
+  wide = false,
 }: {
   title: string;
   onClose: () => void;
   children: ReactNode;
+  wide?: boolean;
 }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -136,7 +138,7 @@ export function Modal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="modal-card">
+      <div className={`modal-card ${wide ? "modal-card-wide" : ""}`}>
         <div className="row-between" style={{ marginBottom: 16 }}>
           <h3 style={{ margin: 0, fontSize: 17 }}>{title}</h3>
           <button
