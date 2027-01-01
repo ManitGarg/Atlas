@@ -25,6 +25,8 @@ def get_database_url() -> str:
     """
     override_url = os.environ.get("ALEMBIC_DATABASE_URL", "").strip()
     if override_url:
+        if override_url.startswith("postgres://"):
+            return "postgresql+psycopg2://" + override_url[len("postgres://"):]
         return override_url
 
     from app.core.config import settings

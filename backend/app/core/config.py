@@ -96,10 +96,13 @@ class Settings(BaseSettings):
     @field_validator("DATABASE_URL")
     @classmethod
     def validate_database_url(cls, value: str) -> str:
-        """Ensure DATABASE_URL is non-empty."""
-        if not value.strip():
+        """Ensure DATABASE_URL is non-empty and normalise legacy postgres:// scheme."""
+        stripped = value.strip()
+        if not stripped:
             raise ValueError("DATABASE_URL must not be empty")
-        return value
+        if stripped.startswith("postgres://"):
+            return "postgresql+psycopg2://" + stripped[len("postgres://"):]
+        return stripped
 
     @field_validator("JWT_ISSUER", "JWT_AUDIENCE")
     @classmethod
