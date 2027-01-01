@@ -1,6 +1,7 @@
 import type { TokenResponse } from "../types/api";
+import { buildApiUrl, normalizeApiBase } from "./url";
 
-const API_BASE = (import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000").replace(/\/+$/, "");
+const API_BASE = normalizeApiBase(import.meta.env.VITE_API_BASE_URL);
 
 const ACCESS_KEY = "atlas_access_token";
 const REFRESH_KEY = "atlas_refresh_token";
@@ -51,7 +52,7 @@ async function refreshAccessToken(): Promise<boolean> {
 
   refreshPromise = (async () => {
     try {
-      const res = await fetch(`${API_BASE}/api/v1/auth/refresh`, {
+      const res = await fetch(buildApiUrl(API_BASE, "/api/v1/auth/refresh"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ refresh_token: rt }),
@@ -103,7 +104,7 @@ export async function apiFetch<T>(path: string, options: RequestOptions = {}): P
     if (token) headers.set("Authorization", `Bearer ${token}`);
   }
 
-  const res = await fetch(`${API_BASE}${path}`, { ...options, headers });
+  const res = await fetch(buildApiUrl(API_BASE, path), { ...options, headers });
 
   if (res.status === 401 && !options.skipAuth && !options._retried && getRefreshToken()) {
     const refreshed = await refreshAccessToken();
@@ -126,14 +127,14 @@ export async function apiDownload(path: string, fallbackName: string): Promise<v
   const token = getAccessToken();
   if (token) headers.set("Authorization", `Bearer ${token}`);
 
-  let res = await fetch(`${API_BASE}${path}`, { headers });
+  let res = await fetch(buildApiUrl(API_BASE, path), { headers });
   if (res.status === 401 && getRefreshToken()) {
     const refreshed = await refreshAccessToken();
     if (refreshed) {
       const retryHeaders = new Headers();
       const nextToken = getAccessToken();
       if (nextToken) retryHeaders.set("Authorization", `Bearer ${nextToken}`);
-      res = await fetch(`${API_BASE}${path}`, { headers: retryHeaders });
+      res = await fetch(buildApiUrl(API_BASE, path), { headers: retryHeaders });
     }
   }
   if (!res.ok) {
