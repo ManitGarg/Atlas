@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildApiUrl, normalizeApiBase } from "./url.ts";
+import { buildApiUrl, normalizeApiBase, validateExternalUrl } from "./url.ts";
 
 const PROD_ORIGIN = "https://atlas-backend-sage.vercel.app";
 const ENDPOINTS = [
@@ -36,4 +36,15 @@ test("auth and users/me URLs contain /api/v1 exactly once for all base formats",
       assert.equal(matches.length, 1, `Expected /api/v1 exactly once in ${url}`);
     }
   }
+});
+
+test("validateExternalUrl allows only http/https URLs", () => {
+  assert.equal(validateExternalUrl("https://ocw.mit.edu/courses"), "https://ocw.mit.edu/courses");
+  assert.equal(validateExternalUrl("http://example.com/notes"), "http://example.com/notes");
+  assert.equal(validateExternalUrl("  https://example.com  "), "https://example.com/");
+  assert.equal(validateExternalUrl("javascript:alert(1)"), null);
+  assert.equal(validateExternalUrl("data:text/html,hi"), null);
+  assert.equal(validateExternalUrl("not-a-url"), null);
+  assert.equal(validateExternalUrl(""), null);
+  assert.equal(validateExternalUrl(null), null);
 });

@@ -74,7 +74,7 @@ class R2StorageBackend:
         import boto3
         from botocore.config import Config
 
-        endpoint = (settings.R2_ENDPOINT_URL or "").strip()
+        endpoint = (settings.R2_ENDPOINT_URL or "").strip().rstrip("/")
         if not endpoint:
             account_id = (settings.R2_ACCOUNT_ID or "").strip()
             endpoint = f"https://{account_id}.r2.cloudflarestorage.com"
@@ -112,6 +112,16 @@ class R2StorageBackend:
         http_status = response.get("ResponseMetadata", {}).get("HTTPStatusCode")
         return code in {"NoSuchKey", "NotFound", "404"} or http_status == 404
 
+    def _safe_error_meta(self, exc: Exception) -> dict[str, object]:
+        response = getattr(exc, "response", None)
+        if not isinstance(response, dict):
+            return {"error_type": type(exc).__name__}
+        return {
+            "error_type": type(exc).__name__,
+            "error_code": str(response.get("Error", {}).get("Code", "unknown")),
+            "http_status": response.get("ResponseMetadata", {}).get("HTTPStatusCode"),
+        }
+
     def put(self, key: str, content: bytes, content_type: str) -> None:
         try:
             self._get_client().put_object(
@@ -121,7 +131,8 @@ class R2StorageBackend:
                 ContentType=content_type or "application/octet-stream",
             )
         except Exception as exc:
-            logger.exception("r2_storage_put_failed")
+            meta = self._safe_error_meta(exc)
+            logger.exception("r2_storage_put_failed code=%s status=%s", meta.get("error_code"), meta.get("http_status"))
             raise HTTPException(
                 status_code=status.HTTP_502_BAD_GATEWAY,
                 detail="File storage service is temporarily unavailable",
@@ -138,7 +149,8 @@ class R2StorageBackend:
                     status_code=status.HTTP_404_NOT_FOUND,
                     detail="Stored file not found",
                 ) from exc
-            logger.exception("r2_storage_get_failed")
+            meta = self._safe_error_meta(exc)
+            logger.exception("r2_storage_get_failed code=%s status=%s", meta.get("error_code"), meta.get("http_status"))
             raise HTTPException(
                 status_code=status.HTTP_502_BAD_GATEWAY,
                 detail="File storage service is temporarily unavailable",

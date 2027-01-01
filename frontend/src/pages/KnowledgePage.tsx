@@ -14,6 +14,7 @@ import {
   formatDate,
 } from "../components/Ui";
 import { apiDownload, apiFetch, ApiError } from "../lib/api";
+import { validateExternalUrl } from "../lib/url";
 import type { Note, Resource, Subject } from "../types/api";
 
 const ALLOWED_EXTS = [".pdf", ".txt", ".md", ".doc", ".docx", ".png", ".jpg", ".jpeg", ".csv"];
@@ -222,6 +223,19 @@ export function KnowledgePage() {
       setError(err instanceof ApiError ? err.message : "Failed to save link.");
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const openExternalLink = (rawUrl: string | null) => {
+    setError(null);
+    const safeUrl = validateExternalUrl(rawUrl);
+    if (!safeUrl) {
+      setError("Invalid external URL. Only valid http:// or https:// links can be opened.");
+      return;
+    }
+    const opened = window.open(safeUrl, "_blank", "noopener,noreferrer");
+    if (!opened) {
+      setError("Could not open the link. Please allow pop-ups for this site and try again.");
     }
   };
 
@@ -630,14 +644,14 @@ export function KnowledgePage() {
                                 <Download size={13} /> Download
                               </button>
                             ) : (
-                              <a
+                              <button
+                                type="button"
                                 className="btn btn-secondary btn-sm"
-                                href={r.external_url || "#"}
-                                target="_blank"
-                                rel="noreferrer"
+                                onClick={() => openExternalLink(r.external_url)}
+                                aria-label={`Open link ${r.title}`}
                               >
                                 Open
-                              </a>
+                              </button>
                             )}
                             <button
                               type="button"

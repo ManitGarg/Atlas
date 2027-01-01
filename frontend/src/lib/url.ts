@@ -18,3 +18,21 @@ export function buildApiUrl(base: string, path: string): string {
   const cleanPath = path.startsWith("/") ? path : `/${path}`;
   return `${cleanBase}${cleanPath}`;
 }
+
+/**
+ * Validate an external resource URL, allowing only http:// and https://.
+ * Returns the normalized URL string or null if invalid/unsafe.
+ */
+export function validateExternalUrl(raw?: string | null): string | null {
+  const trimmed = (raw || "").trim();
+  if (!trimmed) return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+      return null;
+    }
+    return parsed.toString();
+  } catch {
+    return null;
+  }
+}
