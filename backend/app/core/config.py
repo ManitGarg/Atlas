@@ -49,6 +49,7 @@ class Settings(BaseSettings):
     R2_SECRET_ACCESS_KEY: SecretStr | None = None
     R2_BUCKET_NAME: str | None = None
     R2_KEY_PREFIX: str = "knowledge"
+    R2_REGION: str = "auto"
 
     # Gemini AI integration (optional; AI endpoint degrades gracefully if unset)
     GEMINI_API_KEY: SecretStr | None = None

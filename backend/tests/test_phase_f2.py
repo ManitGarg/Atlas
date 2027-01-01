@@ -65,6 +65,7 @@ def test_local_storage_blocks_path_traversal(tmp_path):
 
 def test_config_validates_r2_and_upstash_requirements():
     base = {
+        "_env_file": None,
         "DATABASE_URL": "postgresql+psycopg2://u:p@localhost:5432/d",
         "SECRET_KEY": "x" * 40,
     }

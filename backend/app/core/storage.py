@@ -95,8 +95,12 @@ class R2StorageBackend:
             endpoint_url=endpoint,
             aws_access_key_id=access_key,
             aws_secret_access_key=secret_key,
-            region_name="auto",
-            config=Config(signature_version="s3v4", retries={"max_attempts": 2}),
+            region_name=settings.R2_REGION,
+            config=Config(
+                signature_version="s3v4",
+                retries={"max_attempts": 2},
+                s3={"addressing_style": "path"},
+            ),
         )
         return self._client
 
