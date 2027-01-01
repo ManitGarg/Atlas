@@ -1,54 +1,36 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, Response, status
 from sqlalchemy.orm import Session
 
+from app.api.deps import get_current_user
 from app.db.dependencies import get_db
-from app.schemas.user import UserCreate, UserResponse, UserUpdate
-from app.services.user_service import (
-    create_user,
-    delete_user,
-    get_all_users,
-    get_user_by_id,
-    update_user,
-)
+from app.models.user import User
+from app.schemas.user import UserResponse, UserUpdate
+from app.services import auth_service, user_service
 
 router = APIRouter(prefix="/users", tags=["Users"])
 
 
-@router.post("/", response_model=UserResponse, status_code=201)
-def create_new_user(user: UserCreate, db: Session = Depends(get_db)):
-    return create_user(db, user)
+@router.get("/me", response_model=UserResponse)
+def read_current_user(current_user: User = Depends(get_current_user)) -> UserResponse:
+    """Return the authenticated user's profile."""
+    return current_user
 
 
-@router.get("/", response_model=list[UserResponse])
-def read_users(db: Session = Depends(get_db)):
-    return get_all_users(db)
+@router.put("/me", response_model=UserResponse)
+def update_current_user(
+    payload: UserUpdate,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> UserResponse:
+    """Update allowed profile fields for the authenticated user."""
+    return user_service.update_user(db, current_user, payload)
 
 
-@router.get("/{user_id}", response_model=UserResponse)
-def read_user(user_id: int, db: Session = Depends(get_db)):
-    user = get_user_by_id(db, user_id)
-
-    if not user:
-        raise HTTPException(status_code=404, detail="User not found")
-
-    return user
-
-
-@router.put("/{user_id}", response_model=UserResponse)
-def edit_user(user_id: int, user: UserUpdate, db: Session = Depends(get_db)):
-    updated = update_user(db, user_id, user)
-
-    if not updated:
-        raise HTTPException(status_code=404, detail="User not found")
-
-    return updated
-
-
-@router.delete("/{user_id}")
-def remove_user(user_id: int, db: Session = Depends(get_db)):
-    deleted = delete_user(db, user_id)
-
-    if not deleted:
-        raise HTTPException(status_code=404, detail="User not found")
-
-    return {"message": "User deleted successfully"}
+@router.delete("/me", status_code=status.HTTP_204_NO_CONTENT)
+def deactivate_current_user(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> Response:
+    """Soft-delete the authenticated account and revoke all active refresh-token families."""
+    auth_service.deactivate_account(db, current_user.id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
