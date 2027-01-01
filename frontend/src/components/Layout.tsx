@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import {
   BookOpen,
@@ -7,12 +7,16 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  PanelLeftClose,
+  PanelLeftOpen,
   Settings,
   Sparkles,
   Wallet,
   X,
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
+
+const SIDEBAR_COLLAPSED_KEY = "atlas_sidebar_collapsed";
 
 const NAV_ITEMS = [
   { to: "/", label: "Dashboard", icon: LayoutDashboard, end: true },
@@ -28,6 +32,30 @@ export function Layout() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState(() => {
+    try {
+      return localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === "true";
+    } catch {
+      return false;
+    }
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(SIDEBAR_COLLAPSED_KEY, String(collapsed));
+    } catch {
+      // Ignore storage quota/privacy mode errors.
+    }
+  }, [collapsed]);
+
+  useEffect(() => {
+    if (!sidebarOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setSidebarOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [sidebarOpen]);
 
   const initials = (user?.full_name || "A")
     .split(" ")
@@ -42,19 +70,46 @@ export function Layout() {
   };
 
   return (
-    <div className="app-shell">
+    <div className={`app-shell ${collapsed ? "sidebar-collapsed" : ""}`}>
       <div
         className={`sidebar-backdrop ${sidebarOpen ? "open" : ""}`}
         onClick={() => setSidebarOpen(false)}
+        aria-hidden="true"
       />
 
-      <aside className={`sidebar ${sidebarOpen ? "open" : ""}`}>
+      <aside
+        className={`sidebar ${sidebarOpen ? "open" : ""} ${collapsed ? "collapsed" : ""}`}
+        aria-label="Primary navigation"
+      >
         <div className="sidebar-brand">
-          <div className="brand-mark">A</div>
-          <div>
-            <div className="brand-title">ATLAS</div>
-            <div className="brand-sub">Student Operating System</div>
+          <div className="brand-group">
+            <div className="brand-mark">A</div>
+            <div className="brand-copy">
+              <div className="brand-title">ATLAS</div>
+              <div className="brand-sub">Student Operating System</div>
+            </div>
           </div>
+
+          <button
+            type="button"
+            className="btn btn-ghost sidebar-collapse-btn"
+            onClick={() => setCollapsed((v) => !v)}
+            title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+            aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+            aria-expanded={!collapsed}
+          >
+            {collapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
+          </button>
+
+          <button
+            type="button"
+            className="btn btn-ghost sidebar-close-btn"
+            onClick={() => setSidebarOpen(false)}
+            title="Close menu"
+            aria-label="Close menu"
+          >
+            <X size={18} />
+          </button>
         </div>
 
         <nav className="nav-list">
@@ -64,16 +119,18 @@ export function Layout() {
               to={to}
               end={end}
               className={({ isActive }) => `nav-link ${isActive ? "active" : ""}`}
+              title={collapsed ? label : undefined}
+              aria-label={label}
               onClick={() => setSidebarOpen(false)}
             >
-              <Icon size={18} />
-              <span>{label}</span>
+              <Icon size={18} className="nav-icon" />
+              <span className="nav-label">{label}</span>
             </NavLink>
           ))}
         </nav>
 
         <div className="sidebar-footer">
-          <div className="user-chip">
+          <div className="user-chip" title={collapsed ? user?.full_name : undefined}>
             <div className="avatar">{initials}</div>
             <div className="user-meta">
               <div className="user-name">{user?.full_name}</div>
@@ -81,6 +138,7 @@ export function Layout() {
             </div>
           </div>
           <button
+            type="button"
             className="btn btn-ghost"
             onClick={handleLogout}
             title="Log out"
@@ -95,9 +153,11 @@ export function Layout() {
         <header className="topbar">
           <div className="row">
             <button
+              type="button"
               className="mobile-menu-btn"
               onClick={() => setSidebarOpen((v) => !v)}
-              aria-label="Toggle menu"
+              aria-label={sidebarOpen ? "Close menu" : "Open menu"}
+              aria-expanded={sidebarOpen}
             >
               {sidebarOpen ? <X size={18} /> : <Menu size={18} />}
             </button>
