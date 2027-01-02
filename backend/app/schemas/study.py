@@ -1,8 +1,16 @@
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from decimal import Decimal
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+
+def _normalize_aware_utc(value: datetime | None) -> datetime | None:
+    if value is None:
+        return None
+    if value.tzinfo is None or value.utcoffset() is None:
+        raise ValueError("Timestamp must include timezone information")
+    return value.astimezone(timezone.utc)
 
 PlanType = Literal["daily", "weekly", "revision"]
 PlanStatus = Literal["planned", "in_progress", "completed", "skipped"]
@@ -56,12 +64,25 @@ class StudySessionCreate(BaseModel):
     focus_rating: int | None = Field(default=None, ge=1, le=5)
     notes: str | None = None
 
+    @field_validator("started_at", "ended_at")
+    @classmethod
+    def validate_session_timestamps(cls, value: datetime | None) -> datetime | None:
+        return _normalize_aware_utc(value)
+
 
 class StudySessionUpdate(BaseModel):
+    subject_id: int | None = None
+    topic_id: int | None = None
+    started_at: datetime | None = None
     ended_at: datetime | None = None
     duration_minutes: int | None = Field(default=None, gt=0, le=1440)
     focus_rating: int | None = Field(default=None, ge=1, le=5)
     notes: str | None = None
+
+    @field_validator("started_at", "ended_at")
+    @classmethod
+    def validate_session_timestamps(cls, value: datetime | None) -> datetime | None:
+        return _normalize_aware_utc(value)
 
 
 class StudySessionResponse(BaseModel):

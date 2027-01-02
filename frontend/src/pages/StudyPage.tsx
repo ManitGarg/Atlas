@@ -23,6 +23,11 @@ import {
   formatDate,
 } from "../components/Ui";
 import { apiFetch, ApiError } from "../lib/api";
+import {
+  buildSessionTimestamps,
+  getLocalDateString,
+  isoToLocalDateString,
+} from "../lib/studyDate";
 import type {
   PlanStatus,
   PlanType,
@@ -57,7 +62,7 @@ export function StudyPage() {
 
   // Plan create form
   const [planTitle, setPlanTitle] = useState("");
-  const [planDate, setPlanDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [planDate, setPlanDate] = useState(() => getLocalDateString());
   const [planMinutes, setPlanMinutes] = useState("60");
   const [planType, setPlanType] = useState<PlanType>("daily");
   const [planSubId, setPlanSubId] = useState("");
@@ -73,12 +78,22 @@ export function StudyPage() {
   const [ePlanSubId, setEPlanSubId] = useState("");
   const [ePlanNotes, setEPlanNotes] = useState("");
 
-  // Session form
+  // Session create form
   const [sesSubId, setSesSubId] = useState("");
   const [sesTopicId, setSesTopicId] = useState("");
+  const [sesDate, setSesDate] = useState(() => getLocalDateString());
   const [sesMinutes, setSesMinutes] = useState("45");
   const [sesFocus, setSesFocus] = useState("4");
   const [sesNotes, setSesNotes] = useState("");
+
+  // Edit session modal
+  const [editingSession, setEditingSession] = useState<StudySession | null>(null);
+  const [eSesSubId, setESesSubId] = useState("");
+  const [eSesTopicId, setESesTopicId] = useState("");
+  const [eSesDate, setESesDate] = useState("");
+  const [eSesMinutes, setESesMinutes] = useState("45");
+  const [eSesFocus, setESesFocus] = useState("4");
+  const [eSesNotes, setESesNotes] = useState("");
 
   const loadAll = useCallback(async () => {
     setLoading(true);
@@ -113,6 +128,11 @@ export function StudyPage() {
 
   const subjectName = (id: number | null) =>
     subjects.find((s) => s.id === id)?.name || "General";
+
+  const topicName = (id: number | null): string | null => {
+    if (id === null) return null;
+    return topics.find((t) => t.id === id)?.title || null;
+  };
 
   const addPlan = async (e: FormEvent) => {
     e.preventDefault();
@@ -202,25 +222,91 @@ export function StudyPage() {
     setSubmitting(true);
     try {
       const dur = Number(sesMinutes);
-      const end = new Date();
-      const start = new Date(end.getTime() - dur * 60 * 1000);
+      if (!Number.isFinite(dur) || dur < 1 || dur > 1440) {
+        setError("Duration must be between 1 and 1440 minutes.");
+        setSubmitting(false);
+        return;
+      }
+      const { started_at, ended_at } = buildSessionTimestamps(sesDate, dur);
       await apiFetch("/api/v1/study/sessions", {
         method: "POST",
         body: JSON.stringify({
           subject_id: sesSubId ? Number(sesSubId) : null,
           topic_id: sesTopicId ? Number(sesTopicId) : null,
-          started_at: start.toISOString(),
-          ended_at: end.toISOString(),
+          started_at,
+          ended_at,
           duration_minutes: dur,
           focus_rating: Number(sesFocus),
           notes: sesNotes.trim() || null,
         }),
       });
       setSesNotes("");
+      setSesDate(getLocalDateString());
       setNotice("Study session logged.");
       await loadAll();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Failed to log study session.");
+      setError(err instanceof ApiError ? err.message : err instanceof Error ? err.message : "Failed to log study session.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const openEditSession = (s: StudySession) => {
+    setEditingSession(s);
+    setESesSubId(s.subject_id ? String(s.subject_id) : "");
+    setESesTopicId(s.topic_id ? String(s.topic_id) : "");
+    setESesDate(isoToLocalDateString(s.started_at));
+    setESesMinutes(String(s.duration_minutes));
+    setESesFocus(s.focus_rating ? String(s.focus_rating) : "4");
+    setESesNotes(s.notes || "");
+  };
+
+  const saveEditSession = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!editingSession || submitting) return;
+    setError(null);
+    setNotice(null);
+    setSubmitting(true);
+    try {
+      const dur = Number(eSesMinutes);
+      if (!Number.isFinite(dur) || dur < 1 || dur > 1440) {
+        setError("Duration must be between 1 and 1440 minutes.");
+        setSubmitting(false);
+        return;
+      }
+      const payload: Record<string, unknown> = {
+        subject_id: eSesSubId ? Number(eSesSubId) : null,
+        topic_id: eSesTopicId ? Number(eSesTopicId) : null,
+        duration_minutes: dur,
+        focus_rating: Number(eSesFocus),
+        notes: eSesNotes.trim() || null,
+      };
+      // Only update timestamps when the user actually changed the date or duration,
+      // preserving the original timestamps when untouched.
+      const originalDate = isoToLocalDateString(editingSession.started_at);
+      if (eSesDate !== originalDate || dur !== editingSession.duration_minutes) {
+        const { started_at, ended_at } =
+          eSesDate !== originalDate
+            ? buildSessionTimestamps(eSesDate, dur)
+            : {
+                started_at: editingSession.started_at,
+                ended_at: new Date(
+                  new Date(editingSession.started_at).getTime() + dur * 60 * 1000
+                ).toISOString(),
+              };
+        payload.started_at = started_at;
+        payload.ended_at = ended_at;
+      }
+
+      await apiFetch(`/api/v1/study/sessions/${editingSession.id}`, {
+        method: "PUT",
+        body: JSON.stringify(payload),
+      });
+      setEditingSession(null);
+      setNotice("Study session updated.");
+      await loadAll();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : err instanceof Error ? err.message : "Failed to update study session.");
     } finally {
       setSubmitting(false);
     }
@@ -311,62 +397,107 @@ export function StudyPage() {
             {plans.length === 0 ? (
               <EmptyState message="No study plans scheduled yet." />
             ) : (
-              <div className="table-wrap">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Task</th>
-                      <th>Type</th>
-                      <th>Subject</th>
-                      <th>Date</th>
-                      <th>Minutes</th>
-                      <th>Status</th>
-                      <th>Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {plans.map((p) => (
-                      <tr key={p.id}>
-                        <td style={{ fontWeight: 600 }}>{p.title}</td>
-                        <td><Badge tone="info">{p.plan_type}</Badge></td>
-                        <td>{subjectName(p.subject_id)}</td>
-                        <td>{formatDate(p.scheduled_date)}</td>
-                        <td>{p.planned_minutes}m</td>
-                        <td>
-                          <Badge tone={p.status === "completed" ? "success" : p.status === "skipped" ? "neutral" : "warning"}>
-                            {p.status.replace("_", " ")}
-                          </Badge>
-                        </td>
-                        <td>
-                          <div className="row">
-                            <button type="button" className="btn btn-secondary btn-sm" onClick={() => openEditPlan(p)}>
-                              <Pencil size={13} /> Edit
-                            </button>
-                            {p.status !== "completed" && (
-                              <button type="button" className="btn btn-secondary btn-sm" onClick={() => setPlanStatus(p.id, "completed")}>
-                                <CheckCircle2 size={13} /> Complete
-                              </button>
-                            )}
-                            <button
-                              type="button"
-                              className="btn btn-danger btn-sm"
-                              onClick={() =>
-                                setPendingDelete({
-                                  url: `/api/v1/study/plans/${p.id}`,
-                                  label: `Delete study plan "${p.title}"?`,
-                                  successMsg: "Study plan deleted.",
-                                })
-                              }
-                            >
-                              <Trash2 size={13} />
-                            </button>
-                          </div>
-                        </td>
+              <>
+                <div className="table-wrap planner-table-desktop">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Task</th>
+                        <th>Type</th>
+                        <th>Subject</th>
+                        <th>Date</th>
+                        <th>Minutes</th>
+                        <th>Status</th>
+                        <th>Actions</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                    </thead>
+                    <tbody>
+                      {plans.map((p) => (
+                        <tr key={p.id}>
+                          <td style={{ fontWeight: 600 }}>{p.title}</td>
+                          <td><Badge tone="info">{p.plan_type}</Badge></td>
+                          <td>{subjectName(p.subject_id)}</td>
+                          <td>{formatDate(p.scheduled_date)}</td>
+                          <td>{p.planned_minutes}m</td>
+                          <td>
+                            <Badge tone={p.status === "completed" ? "success" : p.status === "skipped" ? "neutral" : "warning"}>
+                              {p.status.replace("_", " ")}
+                            </Badge>
+                          </td>
+                          <td>
+                            <div className="row">
+                              <button type="button" className="btn btn-secondary btn-sm" onClick={() => openEditPlan(p)}>
+                                <Pencil size={13} /> Edit
+                              </button>
+                              {p.status !== "completed" && (
+                                <button type="button" className="btn btn-secondary btn-sm" onClick={() => setPlanStatus(p.id, "completed")}>
+                                  <CheckCircle2 size={13} /> Complete
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                className="btn btn-danger btn-sm"
+                                onClick={() =>
+                                  setPendingDelete({
+                                    url: `/api/v1/study/plans/${p.id}`,
+                                    label: `Delete study plan "${p.title}"?`,
+                                    successMsg: "Study plan deleted.",
+                                  })
+                                }
+                              >
+                                <Trash2 size={13} />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+
+                <div className="planner-cards-mobile">
+                  {plans.map((p) => (
+                    <div key={p.id} className="planner-mobile-card">
+                      <div className="row-between" style={{ marginBottom: 6 }}>
+                        <strong style={{ fontSize: 14 }}>{p.title}</strong>
+                        <Badge tone={p.status === "completed" ? "success" : p.status === "skipped" ? "neutral" : "warning"}>
+                          {p.status.replace("_", " ")}
+                        </Badge>
+                      </div>
+                      <div className="row" style={{ fontSize: 12, color: "var(--text-muted)", marginBottom: 10, gap: 6 }}>
+                        <Badge tone="info">{p.plan_type}</Badge>
+                        <span>{subjectName(p.subject_id)}</span>
+                        <span>· {formatDate(p.scheduled_date)}</span>
+                        <span>· {p.planned_minutes}m</span>
+                      </div>
+                      <div className="row">
+                        <button type="button" className="btn btn-secondary btn-sm" onClick={() => openEditPlan(p)}>
+                          <Pencil size={13} /> Edit
+                        </button>
+                        {p.status !== "completed" && (
+                          <button type="button" className="btn btn-secondary btn-sm" onClick={() => setPlanStatus(p.id, "completed")}>
+                            <CheckCircle2 size={13} /> Complete
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          className="btn btn-danger btn-sm"
+                          onClick={() =>
+                            setPendingDelete({
+                              url: `/api/v1/study/plans/${p.id}`,
+                              label: `Delete study plan "${p.title}"?`,
+                              successMsg: "Study plan deleted.",
+                            })
+                          }
+                          aria-label={`Delete study plan ${p.title}`}
+                        >
+                          <Trash2 size={13} />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </>
             )}
           </div>
         </div>
@@ -374,7 +505,21 @@ export function StudyPage() {
         <div className="grid grid-2" style={{ alignItems: "start" }}>
           <form className="card stack" onSubmit={addSession}>
             <h2 className="card-title">Log Study Session</h2>
-            <select className="select" value={sesSubId} onChange={(e) => setSesSubId(e.target.value)}>
+            <select
+              className="select"
+              value={sesSubId}
+              onChange={(e) => {
+                const nextSub = e.target.value;
+                setSesSubId(nextSub);
+                if (
+                  nextSub &&
+                  sesTopicId &&
+                  topics.find((t) => t.id === Number(sesTopicId))?.subject_id !== Number(nextSub)
+                ) {
+                  setSesTopicId("");
+                }
+              }}
+            >
               <option value="">General subject</option>
               {subjects.map((s) => (
                 <option key={s.id} value={s.id}>{s.name}</option>
@@ -388,6 +533,16 @@ export function StudyPage() {
                   <option key={t.id} value={t.id}>{t.title}</option>
                 ))}
             </select>
+            <div className="field">
+              <label className="label">Study date</label>
+              <input
+                className="input"
+                type="date"
+                required
+                value={sesDate}
+                onChange={(e) => setSesDate(e.target.value)}
+              />
+            </div>
             <div className="grid grid-2">
               <div className="field">
                 <label className="label">Duration (minutes)</label>
@@ -414,32 +569,51 @@ export function StudyPage() {
               <EmptyState message="No study sessions logged yet." />
             ) : (
               <div className="stack" style={{ gap: 10 }}>
-                {sessions.map((s) => (
-                  <div key={s.id} className="row-between" style={{ padding: "10px 12px", background: "var(--surface-muted)", borderRadius: 10 }}>
-                    <div>
-                      <div style={{ fontWeight: 600, fontSize: 14 }}>
-                        {subjectName(s.subject_id)} — {s.duration_minutes} mins
+                {sessions.map((s) => {
+                  const linkedTopic = topicName(s.topic_id);
+                  return (
+                    <div key={s.id} className="row-between" style={{ padding: "10px 12px", background: "var(--surface-muted)", borderRadius: 10 }}>
+                      <div style={{ minWidth: 0 }}>
+                        <div style={{ fontWeight: 600, fontSize: 14, overflowWrap: "anywhere" }}>
+                          {subjectName(s.subject_id)}
+                          {linkedTopic ? ` — ${linkedTopic}` : ""} · {s.duration_minutes} mins
+                        </div>
+                        <div style={{ fontSize: 12, color: "var(--text-muted)" }}>
+                          {formatDate(s.started_at)} {s.focus_rating ? `· Focus ${s.focus_rating}/5` : ""}
+                        </div>
+                        {s.notes && (
+                          <div style={{ fontSize: 12, marginTop: 4, overflowWrap: "anywhere" }}>
+                            {s.notes}
+                          </div>
+                        )}
                       </div>
-                      <div style={{ fontSize: 12, color: "var(--text-muted)" }}>
-                        {formatDate(s.started_at)} {s.focus_rating ? `· Focus ${s.focus_rating}/5` : ""}
+                      <div className="row">
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          onClick={() => openEditSession(s)}
+                          aria-label={`Edit study session on ${formatDate(s.started_at)}`}
+                        >
+                          <Pencil size={13} /> Edit
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-danger btn-sm"
+                          onClick={() =>
+                            setPendingDelete({
+                              url: `/api/v1/study/sessions/${s.id}`,
+                              label: "Delete this study session?",
+                              successMsg: "Session deleted.",
+                            })
+                          }
+                          aria-label={`Delete study session on ${formatDate(s.started_at)}`}
+                        >
+                          <Trash2 size={13} />
+                        </button>
                       </div>
-                      {s.notes && <div style={{ fontSize: 12, marginTop: 4 }}>{s.notes}</div>}
                     </div>
-                    <button
-                      type="button"
-                      className="btn btn-danger btn-sm"
-                      onClick={() =>
-                        setPendingDelete({
-                          url: `/api/v1/study/sessions/${s.id}`,
-                          label: "Delete this study session?",
-                          successMsg: "Session deleted.",
-                        })
-                      }
-                    >
-                      <Trash2 size={13} />
-                    </button>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>
@@ -458,14 +632,14 @@ export function StudyPage() {
           <div className="grid grid-2">
             <div className="card">
               <h2 className="card-title">Task Breakdown</h2>
-              <div style={{ width: "100%", height: 220 }}>
+              <div style={{ width: "100%", height: 230 }}>
                 <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={chartData}>
+                  <BarChart data={chartData} margin={{ top: 8, right: 12, left: -16, bottom: 4 }}>
                     <CartesianGrid strokeDasharray="3 3" stroke="#e4e7f0" />
-                    <XAxis dataKey="name" fontSize={12} />
-                    <YAxis allowDecimals={false} fontSize={12} />
+                    <XAxis dataKey="name" fontSize={12} interval={0} />
+                    <YAxis allowDecimals={false} fontSize={12} width={38} />
                     <Tooltip />
-                    <Bar dataKey="count" fill="#4f46e5" radius={[6, 6, 0, 0]} />
+                    <Bar dataKey="count" fill="#4f46e5" radius={[6, 6, 0, 0]} maxBarSize={48} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>
@@ -561,6 +735,77 @@ export function StudyPage() {
             </div>
             <div className="row" style={{ justifyContent: "flex-end" }}>
               <button type="button" className="btn btn-secondary" onClick={() => setEditingPlan(null)}>
+                Cancel
+              </button>
+              <button type="submit" className="btn btn-primary" disabled={submitting}>
+                {submitting ? "Saving..." : "Save changes"}
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
+
+      {editingSession && (
+        <Modal title="Edit Study Session" onClose={() => setEditingSession(null)}>
+          <form className="stack" onSubmit={saveEditSession}>
+            <div className="field">
+              <label className="label">Subject</label>
+              <select
+                className="select"
+                value={eSesSubId}
+                onChange={(e) => {
+                  const nextSub = e.target.value;
+                  setESesSubId(nextSub);
+                  if (
+                    nextSub &&
+                    eSesTopicId &&
+                    topics.find((t) => t.id === Number(eSesTopicId))?.subject_id !== Number(nextSub)
+                  ) {
+                    setESesTopicId("");
+                  }
+                }}
+              >
+                <option value="">General subject</option>
+                {subjects.map((s) => (
+                  <option key={s.id} value={s.id}>{s.name}</option>
+                ))}
+              </select>
+            </div>
+            <div className="field">
+              <label className="label">Topic</label>
+              <select className="select" value={eSesTopicId} onChange={(e) => setESesTopicId(e.target.value)}>
+                <option value="">No topic</option>
+                {topics
+                  .filter((t) => !eSesSubId || t.subject_id === Number(eSesSubId))
+                  .map((t) => (
+                    <option key={t.id} value={t.id}>{t.title}</option>
+                  ))}
+              </select>
+            </div>
+            <div className="field">
+              <label className="label">Study date</label>
+              <input className="input" required type="date" value={eSesDate} onChange={(e) => setESesDate(e.target.value)} />
+            </div>
+            <div className="grid grid-2">
+              <div className="field">
+                <label className="label">Duration (minutes)</label>
+                <input className="input" required type="number" min="1" max="1440" value={eSesMinutes} onChange={(e) => setESesMinutes(e.target.value)} />
+              </div>
+              <div className="field">
+                <label className="label">Focus rating</label>
+                <select className="select" value={eSesFocus} onChange={(e) => setESesFocus(e.target.value)}>
+                  {[1, 2, 3, 4, 5].map((n) => (
+                    <option key={n} value={n}>{n}/5</option>
+                  ))}
+                </select>
+              </div>
+            </div>
+            <div className="field">
+              <label className="label">Notes</label>
+              <textarea className="textarea" value={eSesNotes} onChange={(e) => setESesNotes(e.target.value)} />
+            </div>
+            <div className="row" style={{ justifyContent: "flex-end" }}>
+              <button type="button" className="btn btn-secondary" onClick={() => setEditingSession(null)}>
                 Cancel
               </button>
               <button type="submit" className="btn btn-primary" disabled={submitting}>

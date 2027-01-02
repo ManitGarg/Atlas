@@ -176,14 +176,25 @@ def update_session(
 ) -> StudySession:
     session = _ensure_owned_session(db, user_id, session_id)
     updates = payload.model_dump(exclude_unset=True)
+    if updates.get("subject_id") is not None:
+        ensure_owned_subject(db, user_id, updates["subject_id"])
+    topic = None
+    if updates.get("topic_id") is not None:
+        topic = ensure_owned_topic(db, user_id, updates["topic_id"])
+
+    new_started = updates.get("started_at", session.started_at)
     new_ended = updates.get("ended_at", session.ended_at)
-    if new_ended is not None and new_ended < session.started_at:
+    if new_ended is not None and new_started is not None and new_ended < new_started:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="ended_at must be greater than or equal to started_at",
         )
     for field, value in updates.items():
         setattr(session, field, value)
+    if topic is not None:
+        ts = new_ended or new_started
+        if ts is not None and (topic.last_studied_at is None or ts > topic.last_studied_at):
+            topic.last_studied_at = ts
     db.commit()
     db.refresh(session)
     return session

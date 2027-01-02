@@ -958,6 +958,29 @@ tr:last-child td {
   border-radius: var(--radius);
 }
 
+/* Study Planner responsive table vs mobile cards */
+.planner-cards-mobile {
+  display: none;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.planner-mobile-card {
+  padding: 12px;
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+@media (max-width: 768px) {
+  .planner-table-desktop {
+    display: none;
+  }
+  .planner-cards-mobile {
+    display: flex;
+  }
+}
+
 /* Responsive */
 @media (max-width: 1024px) {
   .grid-4 {
